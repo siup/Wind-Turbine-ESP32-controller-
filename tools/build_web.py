@@ -18,6 +18,7 @@
 # build fails if the slimmed index.html or data/viz.js is over its budget.
 import gzip
 import os
+import re
 
 Import("env")  # noqa: F821  (provided by PlatformIO / SCons)
 
@@ -41,23 +42,34 @@ def _write_if_changed(path, data):
 
 
 def slim_html(data):
-    """Slim the inline <style> and <script> blocks of the panel.
+    """Slim the panel: markup newlines between tags, <style>, inline <script>.
 
-    Lines inside a multi-line template literal are left alone (odd number of
-    backticks seen so far), so their text never changes. Joining a line that
-    ends in ; { or , with the next is safe: no semicolon insertion happens
-    there. A line with // anywhere (URL in a string, trailing comment) is
-    never joined.
+    Markup: a line that starts with a tag is joined to a previous line that
+    ends with one (the newline between two tags; the panel never relies on
+    it, a layout comparison test checks that).
+
+    Script: lines inside a multi-line template literal are left alone (odd
+    number of backticks seen so far), so their text never changes. Joining
+    a line that ends in ; { or , with the next is safe: no semicolon
+    insertion happens there. After } only a line that starts with an
+    identifier is joined: there the newline either changes nothing, or its
+    absence is a syntax error (never a silently different program). A line
+    with // anywhere (URL in a string, trailing comment) is never joined.
     """
+    ident = re.compile(r"[A-Za-z_$]")
     text = data.decode("utf-8")
     out = []
     mode = ""  # "", "style" or "script"
     in_tpl = False
     glue = False  # previous script line may take the next one on the same line
+    glue_id = False  # previous script line ends with }: takes an identifier line
     for line in text.split("\n"):
         low = line.lower()
         if not mode:
-            out.append(line)
+            if out and out[-1].endswith(">") and line.startswith("<"):
+                out[-1] += line
+            else:
+                out.append(line)
             if "<style" in low and "</style>" not in low:
                 mode = "style"
             elif "<script" in low and "</script>" not in low and "src=" not in low:
@@ -78,16 +90,18 @@ def slim_html(data):
             continue
         if in_tpl:
             out.append(line)
-            glue = False
+            glue = glue_id = False
         else:
             s = line.lstrip(" \t")
             if s.startswith("//") or not s:
                 continue
-            if glue:
+            if glue or (glue_id and ident.match(s)):
                 out[-1] += s
             else:
                 out.append(s)
-            glue = s[-1] in ";{," and "//" not in s and s.count("`") % 2 == 0
+            plain = "//" not in s and s.count("`") % 2 == 0
+            glue = plain and s[-1] in ";{,"
+            glue_id = plain and s[-1] == "}"
         if line.count("`") % 2:
             in_tpl = not in_tpl
     return "\n".join(out).encode("utf-8")

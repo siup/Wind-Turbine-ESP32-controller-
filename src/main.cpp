@@ -380,26 +380,13 @@ void appApplySettings(const Settings& prev, const Settings& next) {
   const bool boot = !g_settingsApplied;
   g_settingsApplied = true;
 
-  MotorDriver::Config rc;
-  rc.maxDuty = next.rotorDuty;
-  rc.minPct = next.rotorMin;
-  rc.rampMs = next.rotorRamp;
-  rc.invert = next.rotorRev;
-  rc.slowDecay = MOTOR_SLOW_DECAY != 0;
-  rotorMotor.configure(rc);
+  rotorMotor.configure(MotorDriver::rotorConfig(next));
   // rotorMax is the ceiling of the running speed too, not only of new
   // commands: a lower value ramps a faster rotor down to it. Ownership does
   // not change (no onMotionCommand). A failsafe ramp or a brake has target 0.
   if (!boot && rotorMotor.target() > (int8_t)next.rotorMax) rotorMotor.setSpeed((int8_t)next.rotorMax);
 
-  MotorDriver::Config yc;
-  yc.maxDuty = next.yawDuty;
-  yc.minPct = 0;
-  yc.rampMs = YAW_RAMP_MS;
-  yc.invert = next.yawInvert;
-  yc.slowDecay = MOTOR_SLOW_DECAY != 0;
-  yawMotor.configure(yc);
-
+  // The yaw motor itself is configured by yaw.configure().
   yaw.configure(prev, next);
   Battery::configure(next);
   Failsafe::configure(next);

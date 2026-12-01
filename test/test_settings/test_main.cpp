@@ -23,13 +23,14 @@ static Settings defaults() {
 }
 
 static void test_table_matches_struct() {
-  TEST_ASSERT_EQUAL_UINT32(27, kSettingsFieldCount);
+  TEST_ASSERT_EQUAL_UINT32(32, kSettingsFieldCount);
   TEST_ASSERT_TRUE(kSettingsFieldCount <= 64);
   static const char* const kOrder[] = {
-      "rotorMax", "rotorMin",  "rotorRamp",  "rotorDuty", "rotorRev", "rotorMaxRun", "yawSpeed",
-      "yawDuty",  "yawInvert", "yawMaxBal",  "yawMs360",  "yawMaxDeg", "yawSensRev", "batType",
-      "batCal",   "batLow",    "batCrit",    "batEmpty",  "batFull",  "fsTimeout",   "name",
-      "apPass",   "apChan",    "txPower",    "bleMode",   "captive",  "led"};
+      "rotorMax",  "rotorMin",  "rotorRamp", "rotorDuty", "rotorRev",  "rotorMaxRun", "rotorKick",
+      "rotorKickMs", "motorDecay", "yawSpeed", "yawPwm", "yawKick", "yawKickMs", "yawInvert",
+      "yawMaxBal", "yawMs360",  "yawMaxDeg", "yawSensRev", "batType", "batCal",     "batLow",
+      "batCrit",   "batEmpty",  "batFull",   "fsTimeout", "name",      "apPass",      "apChan",
+      "txPower",   "bleMode",   "captive",   "led"};
   for (size_t i = 0; i < kSettingsFieldCount; i++) {
     const FieldDesc& f = kSettingsFields[i];
     TEST_ASSERT_EQUAL_STRING(kOrder[i], f.key);
@@ -63,7 +64,8 @@ static void test_flags() {
   for (size_t i = 0; i < kSettingsFieldCount; i++) {
     const FieldDesc& f = kSettingsFields[i];
     uint8_t want = 0;
-    if (!strcmp(f.key, "rotorRev") || !strcmp(f.key, "yawInvert") || !strcmp(f.key, "yawSensRev"))
+    if (!strcmp(f.key, "rotorRev") || !strcmp(f.key, "motorDecay") || !strcmp(f.key, "yawInvert") ||
+        !strcmp(f.key, "yawSensRev"))
       want = kFieldIdleOnly;
     if (!strcmp(f.key, "name") || !strcmp(f.key, "apChan") || !strcmp(f.key, "captive"))
       want = kFieldReboot;
@@ -81,7 +83,10 @@ static void test_ranges_and_types() {
       {"rotorMax", FieldType::U8, 10, 100},       {"rotorMin", FieldType::U8, 0, 60},
       {"rotorRamp", FieldType::U16, 50, 10000},   {"rotorDuty", FieldType::U8, 50, 255},
       {"rotorRev", FieldType::Bool, 0, 1},        {"rotorMaxRun", FieldType::U16, 0, 3600},
-      {"yawSpeed", FieldType::U8, 20, 100},       {"yawDuty", FieldType::U8, 50, 255},
+      {"rotorKick", FieldType::U8, 0, 100},       {"rotorKickMs", FieldType::U16, 0, 500},
+      {"motorDecay", FieldType::Bool, 0, 1},      {"yawSpeed", FieldType::U8, 20, 100},
+      {"yawPwm", FieldType::U32, 500, 100000},    {"yawKick", FieldType::U8, 0, 100},
+      {"yawKickMs", FieldType::U16, 0, 500},
       {"yawInvert", FieldType::Bool, 0, 1},       {"yawMaxBal", FieldType::U32, 0, 600000},
       {"yawMs360", FieldType::U32, 0, 600000},    {"yawMaxDeg", FieldType::U16, 0, 3600},
       {"yawSensRev", FieldType::Bool, 0, 1},      {"batType", FieldType::U8, 0, 2},
@@ -109,8 +114,13 @@ static void test_defaults() {
   TEST_ASSERT_EQUAL_UINT8(ROTOR_MAX_DUTY, s.rotorDuty);
   TEST_ASSERT_FALSE(s.rotorRev);
   TEST_ASSERT_EQUAL_UINT16(ROTOR_MAX_RUN_S, s.rotorMaxRun);
+  TEST_ASSERT_EQUAL_UINT8(ROTOR_KICK_PCT, s.rotorKick);
+  TEST_ASSERT_EQUAL_UINT16(ROTOR_KICK_MS, s.rotorKickMs);
+  TEST_ASSERT_TRUE(s.motorDecay);
   TEST_ASSERT_EQUAL_UINT8(YAW_SPEED_PCT, s.yawSpeed);
-  TEST_ASSERT_EQUAL_UINT8(YAW_MAX_DUTY, s.yawDuty);
+  TEST_ASSERT_EQUAL_UINT32(5000, s.yawPwm);  // 5 % of full power at 100 % yaw speed
+  TEST_ASSERT_EQUAL_UINT8(YAW_KICK_PCT, s.yawKick);
+  TEST_ASSERT_EQUAL_UINT16(YAW_KICK_MS, s.yawKickMs);
   TEST_ASSERT_FALSE(s.yawInvert);
   TEST_ASSERT_EQUAL_UINT32(YAW_MAX_BALANCE_MS, s.yawMaxBal);
   TEST_ASSERT_EQUAL_UINT32(0, s.yawMs360);
@@ -164,8 +174,8 @@ static void test_find_field() {
   size_t idx = 99;
   const FieldDesc* f = settingsFindField("yawSpeed", &idx);
   TEST_ASSERT_NOT_NULL(f);
-  TEST_ASSERT_EQUAL_UINT32(6, idx);
-  TEST_ASSERT_EQUAL_PTR(&kSettingsFields[6], f);
+  TEST_ASSERT_EQUAL_UINT32(9, idx);
+  TEST_ASSERT_EQUAL_PTR(&kSettingsFields[9], f);
   idx = 99;
   TEST_ASSERT_NULL(settingsFindField("nope", &idx));
   TEST_ASSERT_EQUAL_UINT32(99, idx);

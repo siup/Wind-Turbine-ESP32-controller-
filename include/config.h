@@ -115,17 +115,28 @@
 // Motors (DRV8833: two PWM inputs per motor, 00 = coast, 11 = brake)
 // ---------------------------------------------------------------------------
 #define MOTOR_PWM_FREQ_HZ 20000  // above hearing, no whine
-#define MOTOR_PWM_BITS 8
+#define MOTOR_PWM_BITS 10  // 20 kHz allows up to 11 bits (80 MHz APB); 10 gives 51 steps at 5 %
 #define MOTOR_TICK_MS 10  // ramp update period
-// 0 = fast decay (PWM on one input, other LOW). 1 = slow decay (one input
-// HIGH, inverted PWM on the other): more linear speed vs duty on DC motors.
+// Default of the motorDecay setting. 0 = fast decay (PWM on one input, other
+// LOW). 1 = slow decay (one input HIGH, inverted PWM on the other): the motor
+// current keeps flowing between pulses, so a DC motor has much more torque
+// and a more linear speed at low duty.
 #ifndef MOTOR_SLOW_DECAY
-#define MOTOR_SLOW_DECAY 0
+#define MOTOR_SLOW_DECAY 1
 #endif
-// Hardware PWM ceilings (0-255). Motors are fed from 5 V: a bare 3 V motor
-// should stay around 60 %, an N20 rated 3-9 V can take 100 %.
+// Rotor PWM ceiling (rotorDuty, 0-255 scale). Motors are fed from 5 V: a
+// bare 3 V motor should stay around 60 %, an N20 rated 3-9 V can take 100 %.
 #define ROTOR_MAX_DUTY 153
-#define YAW_MAX_DUTY 255
+// Yaw power at 100 % yaw speed (yawPwm), milli-percent of full PWM. The yaw
+// gear motor turns far too fast at full power: 5 % keeps 20..100 % of the
+// yaw speed slider in a usable range.
+#define YAW_MAX_PWM_MPCT 5000
+// Start kick defaults: this % of full power for this long when a motor starts
+// or changes direction, so it gets past static friction at a low setting.
+#define ROTOR_KICK_PCT 30
+#define ROTOR_KICK_MS 150
+#define YAW_KICK_PCT 25
+#define YAW_KICK_MS 60
 // Rotor ramp: full 0-100 % range in this time (spec: RAMP_STEP_PER_MS).
 #define RAMP_FULL_SCALE_MS 500
 #define RAMP_STEP_PER_MS (100.0f / RAMP_FULL_SCALE_MS)

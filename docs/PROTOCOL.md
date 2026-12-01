@@ -82,8 +82,13 @@ Odpowiedź `{"t":"pong","id":17,"up":12345}`. Klient wysyła `ping` co 300 ms, g
 | `rotorDuty` | int | 50..255 | 153 | sufit PWM (ochrona silnika 3 V na 5 V) |
 | `rotorRev` | bool | | false | postój |
 | `rotorMaxRun` | int s | 0..3600 | 0 | 0 = bez limitu |
+| `rotorKick` | int % | 0..100 | 30 | impuls startowy: tyle procent pełnej mocy przy ruszaniu i zmianie kierunku, 0 = wyłączony |
+| `rotorKickMs` | int ms | 0..500 | 150 | długość impulsu startowego, 0 = wyłączony |
+| `motorDecay` | bool | | true | postój. `true` = PWM slow decay (prąd silnika płynie między impulsami, więcej siły przy małej mocy), `false` = fast decay. Dotyczy obu silników |
 | `yawSpeed` | int % | 20..100 | 60 | |
-| `yawDuty` | int | 50..255 | 255 | |
+| `yawPwm` | int m% | 500..100000 | 5000 | moc silnika gondoli przy `yawSpeed` 100%, w tysięcznych procenta pełnego PWM (5000 = 5%). Po zmianie trzeba od nowa zmierzyć `yawMs360` i wyzerować pozycję, bo saldo czasu liczy się w „sekundach przy 100%” |
+| `yawKick` | int % | 0..100 | 25 | impuls startowy gondoli, jak `rotorKick` |
+| `yawKickMs` | int ms | 0..500 | 60 | długość impulsu startowego gondoli |
 | `yawInvert` | bool | | false | postój, zeruje pozycję. Z krańcówkami nie zamienia krańcówek: L zawsze chroni ruch w lewo, R w prawo |
 | `yawMaxBal` | int ms | 0..600000 | 0 | limit skrętu z salda czasu, 0 = wyłączony. Działa bez czujnika, przy awarii AS5600 i z AS5600, gdy `yawMaxDeg` = 0 |
 | `yawMs360` | int ms | 0..600000 | 0 | czas pełnego obrotu, 0 = nieznany |

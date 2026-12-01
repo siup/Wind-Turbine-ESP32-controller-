@@ -481,13 +481,13 @@ void YawController::configure(const Settings& prev, const Settings& next) {
   s.maxDeg = next.yawMaxDeg;
   s.holdTimeoutMs = next.fsTimeout > YAW_HOLD_TIMEOUT_MS ? next.fsTimeout : YAW_HOLD_TIMEOUT_MS;
 
-  MotorDriver::Config mc;
-  mc.maxDuty = next.yawDuty;
-  mc.minPct = 0;
-  mc.rampMs = YAW_RAMP_MS;
-  mc.invert = next.yawInvert;
-  mc.slowDecay = MOTOR_SLOW_DECAY != 0;
-  yawMotor.configure(mc);
+  yawMotor.configure(MotorDriver::yawConfig(next));
+  // A different yawPwm changes how fast "100 %" really is, so the turn time
+  // and the speed-weighted balance no longer match the nacelle. Only a
+  // warning: the user decides when to recalibrate (prev == next at boot).
+  if (prev.yawPwm != next.yawPwm) {
+    EventLog::add('w', "yaw_pwm", "yaw power changed: recalibrate turn time, zero position");
+  }
 
   const bool invertChanged = prev.yawInvert != next.yawInvert;
   const bool revChanged = kAs5600 && prev.yawSensRev != next.yawSensRev;

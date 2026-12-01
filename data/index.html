@@ -181,11 +181,11 @@ dd{margin:0;font-family:var(--m);overflow-wrap:anywhere}
 <details class=pn id=dR><summary><span><b>S1</b> · ROTOR</span></summary><fieldset class=pb data-c><div data-f=R></div></fieldset></details>
 <details class=pn id=dY><summary><span><b>S2</b> · NACELLE</span></summary><fieldset class=pb data-c><div data-f=Y></div>
 <div class=box id=cw><div class=h3>ROTATION CALIBRATION</div>
-<ol><li>Line the nacelle up with the mark.<li>Press START MEASUREMENT.<li>Use LEFT / RIGHT to rotate the nacelle exactly one full turn.<li>Press FINISH. The turn time is saved automatically.</ol>
+<ol><li>Line the nacelle up with the mark.<li>Press START MEASUREMENT.<li>Turn the nacelle exactly once with LEFT / RIGHT.<li>Press FINISH, the time is saved.</ol>
 <div class=row id=cw0><button class=b data-a=cal data-v=start>START MEASUREMENT</button></div>
 <div class=row id=cw1 hidden><button class="b go" data-a=cal data-v=stop>FINISH</button><button class=b data-a=cal data-v=cancel>CANCEL</button></div>
 <div class=kv style="margin:10px 0 0"><span>FULL TURN TIME (AT 100%)</span><b id=cwR>--</b></div></div>
-<p class=nt>Set the nacelle straight by hand (cables untwisted), then press ZERO POSITION. This resets the cable twist to 0.</p>
+<p class=nt>Set the nacelle straight by hand (cables untwisted), then press ZERO POSITION to reset the cable twist to 0.</p>
 <div class=row><button class="b dg" data-a=zero data-c>ZERO POSITION</button></div>
 </fieldset></details>
 <details class=pn id=dB><summary><span><b>S3</b> · BATTERY</span></summary><fieldset class=pb data-c>
@@ -196,9 +196,9 @@ dd{margin:0;font-family:var(--m);overflow-wrap:anywhere}
 <div class=nr><input id=bMs inputmode=decimal placeholder="e.g. 8.12"><span class=u>V</span><button class="b t" data-a=bcal>CALIBRATE</button></div><div class=fe id=bMe></div></div>
 <div data-f=B></div></fieldset></details>
 <details class=pn id=dN><summary><span><b>S4</b> · NETWORK</span></summary><fieldset class=pb data-c>
-<p class=nt>After changing the name, password or channel, restart the controller and reconnect the phone to the network.</p><div data-f=N></div></fieldset></details>
+<p class=nt>After a name, password or channel change, restart and reconnect the phone.</p><div data-f=N></div></fieldset></details>
 <details class=pn id=dF><summary><span><b>S5</b> · SAFETY</span></summary><fieldset class=pb data-c>
-<p class=nt>The motors stop if no frame arrives for longer than this. The panel sends one every 300 ms.</p><div data-f=F></div></fieldset></details>
+<p class=nt>Motors stop if no frame arrives for this long. The panel sends one every 300 ms.</p><div data-f=F></div></fieldset></details>
 <details class=pn id=dS><summary><span><b>S6</b> · SYSTEM</span></summary><div class=pb>
 <dl id=inf></dl>
 <fieldset data-c><div data-f=S></div></fieldset>
@@ -271,8 +271,8 @@ const errText=o=>(OF[o.of]?OF[o.of]+': ':'')+eMsg(o);
 // password), min, max, step, unit, flags 1 advanced, 2 restart, 4 shown / 1000]
 const TXP=[8,20,28,34,44,52,60,68,74,76,78];
 const FD={
- R:[['rotorMax','Maximum speed','n',10,100,5,'%'],['rotorRamp','Ramp time 0-100%','n',50,10000,50,'ms'],['rotorMaxRun','Run time limit (0 = no limit)','n',0,3600,10,'s'],['rotorMin','Motor dead zone','n',0,60,1,'%',1],['rotorDuty','Max PWM duty','n',50,255,5,'/255',1],['rotorRev','Reverse direction (only when stopped)','b',0,0,0,'',1]],
- Y:[['yawSpeed','Default speed','n',20,100,5,'%'],['yawMaxBal','Twist limit (0 = off)','n',0,600,.5,'s',4],['yawMs360','Full turn time','n',0,600,.1,'s',4],['yawInvert','Swap left / right (zeroes position)','b'],['yawMaxDeg','AS5600 twist limit (0 = off)','n',0,3600,30,'°',1],['yawSensRev','AS5600 reversed','b',0,0,0,'',1],['yawDuty','Max PWM duty','n',50,255,5,'/255',1]],
+ R:[['rotorMax','Maximum speed','n',10,100,5,'%'],['rotorRamp','Ramp time 0-100%','n',50,10000,50,'ms'],['rotorMaxRun','Run time limit (0 = no limit)','n',0,3600,10,'s'],['rotorMin','Motor dead zone','n',0,60,1,'%',1],['rotorDuty','Max PWM duty','n',50,255,5,'/255',1],['rotorRev','Reverse direction (only when stopped)','b',0,0,0,'',1],['rotorKick','Start kick (0 = off)','n',0,100,5,'%',1],['rotorKickMs','Kick time','n',0,500,10,'ms',1],['motorDecay','Slow decay PWM: more torque (when stopped)','b',0,0,0,'',1]],
+ Y:[['yawSpeed','Default speed','n',20,100,5,'%'],['yawMaxBal','Twist limit (0 = off)','n',0,600,.5,'s',4],['yawMs360','Full turn time','n',0,600,.1,'s',4],['yawInvert','Swap left / right (zeroes position)','b'],['yawMaxDeg','AS5600 twist limit (0 = off)','n',0,3600,30,'°',1],['yawSensRev','AS5600 reversed','b',0,0,0,'',1],['yawPwm','Power at 100% speed (then recalibrate)','n',.5,100,.1,'%',4],['yawKick','Start kick (0 = off)','n',0,100,5,'%',1],['yawKickMs','Kick time','n',0,500,10,'ms',1]],
  B:[['batLow','Warning threshold','n',3,20,.05,'V',4],['batCrit','Critical threshold (stop)','n',3,20,.05,'V',4],['batEmpty','Voltage at 0%','n',3,20,.05,'V',4],['batFull','Voltage at 100%','n',3,20,.05,'V',4],['batCal','Calibration factor','n',.5,1.5,.001,'×',1]],
  N:[['name','Name (empty = default)','t',0,24,0,'',2],['apPass','Network password (8-63 characters)','p',8,63,0,'',2],['apChan','WiFi channel','n',1,13,1,'',2],['txPower','Transmit power','s',TXP.map(q=>[q,q/4+' dBm'])],['bleMode','Bluetooth','s',[[0,'Off'],[1,'Auto (no WiFi clients)'],[2,'Always on']]],['captive','Captive portal','b',0,0,0,'',2]],
  F:[['fsTimeout','Signal loss timeout','n',400,1000,50,'ms']],

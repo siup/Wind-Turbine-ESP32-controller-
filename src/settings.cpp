@@ -172,6 +172,12 @@ void begin() {
           break;
       }
     }
+    // Keys of fields that no longer exist. yawDuty (0..255 ceiling) became
+    // yawPwm (milli-percent, new default 5 %): the old full-power value must
+    // not linger, and the new key starts from its default.
+    for (const char* old : {"yawDuty"}) {
+      if (g_prefs.isKey(old)) g_prefs.remove(old);
+    }
     if (invalid) {
       EventLog::add('w', "cfg_invalid", "%u fields reset to default, first %s", invalid, firstInvalid);
     }

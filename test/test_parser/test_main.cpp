@@ -627,7 +627,7 @@ static void test_cfg_every_field_once() {
   Command c;
   const char* a =
       "{\"t\":\"cfg\",\"rotorMax\":90,\"rotorMin\":5,\"rotorRamp\":800,\"rotorDuty\":200,"
-      "\"rotorRev\":true,\"rotorMaxRun\":60,\"yawSpeed\":50,\"yawDuty\":180,\"yawInvert\":true,"
+      "\"rotorRev\":true,\"rotorMaxRun\":60,\"yawSpeed\":50,\"yawPwm\":7500,\"yawInvert\":true,"
       "\"yawMaxBal\":20000,\"yawMs360\":12000,\"yawMaxDeg\":540,\"yawSensRev\":true}";
   ASSERT_OK(parse(a, c, &base, &out));
   TEST_ASSERT_EQUAL_UINT8(90, out.rotorMax);
@@ -637,7 +637,7 @@ static void test_cfg_every_field_once() {
   TEST_ASSERT_TRUE(out.rotorRev);
   TEST_ASSERT_EQUAL_UINT16(60, out.rotorMaxRun);
   TEST_ASSERT_EQUAL_UINT8(50, out.yawSpeed);
-  TEST_ASSERT_EQUAL_UINT8(180, out.yawDuty);
+  TEST_ASSERT_EQUAL_UINT32(7500, out.yawPwm);
   TEST_ASSERT_TRUE(out.yawInvert);
   TEST_ASSERT_EQUAL_UINT32(20000, out.yawMaxBal);
   TEST_ASSERT_EQUAL_UINT32(12000, out.yawMs360);
@@ -664,6 +664,31 @@ static void test_cfg_every_field_once() {
   TEST_ASSERT_FALSE(out.led);
   TEST_ASSERT_EQUAL_INT(14, __builtin_popcountll(c.cfgMask));
   TEST_ASSERT_EQUAL_INT(-1, settingsValidate(out));
+  const char* k =
+      "{\"t\":\"cfg\",\"rotorKick\":40,\"rotorKickMs\":200,\"motorDecay\":false,"
+      "\"yawKick\":35,\"yawKickMs\":80}";
+  ASSERT_OK(parse(k, c, &out, &out));
+  TEST_ASSERT_EQUAL_UINT8(40, out.rotorKick);
+  TEST_ASSERT_EQUAL_UINT16(200, out.rotorKickMs);
+  TEST_ASSERT_FALSE(out.motorDecay);
+  TEST_ASSERT_EQUAL_UINT8(35, out.yawKick);
+  TEST_ASSERT_EQUAL_UINT16(80, out.yawKickMs);
+  TEST_ASSERT_EQUAL_INT(5, __builtin_popcountll(c.cfgMask));
+}
+
+static void test_cfg_motor_ranges() {
+  Settings base = defaults();
+  Settings out;
+  Command c;
+  ASSERT_ERR(parse("{\"t\":\"cfg\",\"yawPwm\":499}", c, &base, &out), Err::OutOfRange, "yawPwm");
+  ASSERT_ERR(parse("{\"t\":\"cfg\",\"yawPwm\":100001}", c, &base, &out), Err::OutOfRange, "yawPwm");
+  ASSERT_ERR(parse("{\"t\":\"cfg\",\"yawKickMs\":501}", c, &base, &out), Err::OutOfRange, "yawKickMs");
+  ASSERT_ERR(parse("{\"t\":\"cfg\",\"rotorKick\":101}", c, &base, &out), Err::OutOfRange, "rotorKick");
+  // The old yawDuty key (an old panel) is unknown now: ignored, no change.
+  ASSERT_OK(parse("{\"t\":\"cfg\",\"yawDuty\":200}", c, &base, &out));
+  TEST_ASSERT_TRUE(c.cfgGet);
+  ASSERT_OK(parse("{\"t\":\"cfg\",\"yawPwm\":500}", c, &base, &out));
+  TEST_ASSERT_EQUAL_UINT32(500, out.yawPwm);
 }
 
 static void test_many_members_still_parse() {
@@ -723,6 +748,7 @@ int main(int argc, char** argv) {
   RUN_TEST(test_cfg_without_base_only_checks);
   RUN_TEST(test_cfg_secret_writable);
   RUN_TEST(test_cfg_every_field_once);
+  RUN_TEST(test_cfg_motor_ranges);
   RUN_TEST(test_many_members_still_parse);
   return UNITY_END();
 }

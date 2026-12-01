@@ -1,10 +1,14 @@
 // DRV8833 motor outputs. One MotorDriver per H-bridge (IN1/IN2 PWM via LEDC,
-// 20 kHz, 8 bit), a shared SLEEP pin handled by DriverPower. Loop task only.
+// 20 kHz, MOTOR_PWM_BITS), a shared SLEEP pin handled by DriverPower. Loop
+// task only.
 #pragma once
 
 #include <stdint.h>
 
+#include "motor_math.h"
 #include "ramp.h"
+
+struct Settings;
 
 // First line of setup(): IN pins and SLEEP as OUTPUT LOW before anything
 // else runs, so the motors cannot twitch during boot.
@@ -21,19 +25,29 @@ bool awake();
 class MotorDriver {
  public:
   struct Config {
-    uint8_t maxDuty = 255;   // PWM ceiling at 100 %
+    uint16_t maxDuty = 0;    // PWM ceiling at 100 %, on the 0..pwmFull() scale
     uint8_t minPct = 0;      // dead-band: 1 % maps to minPct % of maxDuty
     uint32_t rampMs = 500;   // full-scale ramp time
     bool invert = false;     // swap direction (applied when idle, deferred otherwise)
-    bool slowDecay = false;  // MOTOR_SLOW_DECAY
+    bool slowDecay = false;  // slow decay PWM (motorDecay)
+    uint16_t kickDuty = 0;   // start kick duty (0..pwmFull()); 0 = off
+    uint16_t kickMs = 0;     // start kick length; 0 = off
   };
+
+  // Full-scale PWM value (all ones at MOTOR_PWM_BITS).
+  static uint16_t pwmFull();
+  // Driver settings for each motor, from the runtime settings.
+  static Config rotorConfig(const Settings& s);
+  static Config yawConfig(const Settings& s);
 
   void begin(uint8_t pinIn1, uint8_t pinIn2, const char* tag);
   void configure(const Config& c);
 
   // Ramped speed, -100..100 (sign = direction). Duty mapping for |p| > 0:
   // minDuty + (maxDuty - minDuty) * |p| / 100 with minDuty = maxDuty * minPct / 100,
-  // computed from the milli-percent ramp value for smooth steps.
+  // computed from the milli-percent ramp value for smooth steps
+  // (motor::speedToDuty). A new move (from standstill or a direction change)
+  // gets the start kick first, if configured.
   void setSpeed(int8_t pct);
   // Same, but this ramp only uses rampMs (used for the failsafe ramp-down).
   void setSpeedWithRamp(int8_t pct, uint32_t rampMs);
@@ -53,7 +67,7 @@ class MotorDriver {
   bool braking() const;
 
  private:
-  void writeOutput(int32_t milli);
+  void writeOutput(int32_t milli, uint32_t nowMs);
   void writePins(uint16_t d1, uint16_t d2);  // ledcWrite only on change
   void applyPendingInvert();
   uint8_t in1_ = 0, in2_ = 0;
@@ -68,6 +82,7 @@ class MotorDriver {
   bool begun_ = false;
   int32_t lastWritten_ = 0x7fffffff;  // ramp value of the last writeOutput (sentinel = force)
   uint16_t duty1_ = 0xffff, duty2_ = 0xffff;  // last PWM per input (0xffff = unknown)
+  motor::StartKick kick_;
 };
 
 extern MotorDriver rotorMotor;
