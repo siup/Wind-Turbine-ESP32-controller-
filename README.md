@@ -26,7 +26,7 @@ Wszystkie numery pinów są w jednym miejscu: `include/config.h`. Pełna tabela 
 | AS5600 SDA / SCL (opcja) | GPIO 21 / 22 | zasilanie AS5600 z 3,3 V |
 | Dioda statusu | GPIO 2 | wbudowana niebieska |
 
-Zasilanie: bateria idzie na wejście MP1584, a 5 V z przetwornicy zasila ESP (pin VIN) i silniki (VCC/VM modułu DRV8833). Masy wszystkiego łączysz razem. Silniki dostają 5 V, dlatego firmware ogranicza wypełnienie PWM osobno dla każdego silnika (`rotorDuty`, domyślnie 153 z 255, czyli około 60 % dla gołego silnika 3 V).
+Zasilanie: bateria idzie na wejście MP1584, a 5 V z przetwornicy zasila ESP (pin VIN) i silniki (VCC/VM modułu DRV8833). Masy wszystkiego łączysz razem. Silniki dostają 5 V, dlatego firmware ogranicza moc osobno dla każdego silnika: rotor przez `rotorDuty` (domyślnie 153 z 255, czyli około 60 % dla gołego silnika 3 V), gondola przez `yawPwm` (domyślnie 5 % pełnej mocy przy 100 % na suwaku YAW SPEED, bo silnik z przekładnią przy pełnej mocy kręci gondolą o wiele za szybko).
 
 ```
  bateria (+) ----+---------------------------> MP1584 IN+
@@ -105,7 +105,10 @@ Wszystkie ustawienia zmieniasz z panelu, zapisują się w pamięci NVS i przeży
 
 - `rotorMax`, `rotorRamp`, `rotorDuty`: sufit prędkości (obniżony w trakcie pracy zwalnia też kręcący się rotor), czas rampy i sufit PWM rotora,
 - `rotorMin`: kompensacja martwej strefy, gdy silnik rusza dopiero przy kilkunastu procentach,
+- `motorDecay`: tryb PWM obu silników. Domyślnie slow decay: prąd silnika płynie też między impulsami PWM, więc przy małej mocy silnik ma dużo więcej siły i kręci się równiej. Zmiana tylko na postoju,
+- `rotorKick`, `rotorKickMs`, `yawKick`, `yawKickMs`: impuls startowy. Przy ruszaniu i przy zmianie kierunku silnik przez chwilę dostaje więcej mocy (domyślnie rotor 30 % przez 150 ms, gondola 25 % przez 60 ms), żeby ruszył z miejsca także przy niskiej nastawie. 0 wyłącza impuls,
 - `yawSpeed`, `yawMaxBal`, `yawMs360`: prędkość gondoli, limit skrętu przewodów (w sekundach salda) i czas pełnego obrotu,
+- `yawMinPwm` i `yawPwm` (w panelu "Min power at 20%" i "Max power at 100%"): zakres mocy gondoli. Suwak YAW SPEED 20 do 100 % rozkłada się liniowo między tymi dwiema wartościami, domyślnie 1 do 5 % pełnej mocy. Minimum nie może być większe od maksimum. Po zmianie któregoś z tych pól gondola przy tych samych procentach kręci się z inną prędkością, więc saldo w sekundach i czas obrotu przestają pasować: zrób od nowa kalibrację obrotu (ROTATION CALIBRATION) i ZERO POSITION,
 - `yawMaxDeg`: limit skrętu w stopniach z czujnika AS5600,
 - `batType`: preset progów baterii (9 V albo 2S Li-ion) albo własne progi,
 - `fsTimeout`: po ilu ms ciszy od telefonu silniki stają (400 do 1000, domyślnie 500).
@@ -262,6 +265,8 @@ Checklisty z etapów specyfikacji, z opisem jak sprawdzić każdy punkt na stole
 **ESP resetuje się przy starcie silnika na baterii 9 V.** To brownout: kostka 9 V ma duży opór wewnętrzny i napięcie na chwilę siada. W logu startu widać `reset brownout`. Przejdź na 2x 18650 albo dołóż pojemność: 470 do 1000 µF na wyjściu 5 V przy DRV8833 i 100 nF na zaciskach silnika. Pomaga też dłuższa rampa (`rotorRamp`).
 
 **Silnik piszczy.** PWM powinien chodzić na 20 kHz (`MOTOR_PWM_FREQ_HZ` w `config.h`), czyli poza zakresem słuchu. Jeśli piszczy mimo to, sprawdź, czy wgrany jest aktualny firmware. Ciche buczenie przy bardzo małej prędkości to zwykle silnik, który jeszcze nie ruszył; podnieś `rotorMin`.
+
+**Rotor albo gondola nie mają siły przy małej mocy, stają albo nie ruszają.** Sprawdź, czy `motorDecay` jest włączony (domyślnie tak). Potem podnieś impuls startowy (`rotorKick` / `yawKick` albo jego czas). Jeśli silnik rusza, ale przy najniższych nastawach staje, podnieś `rotorMin` (np. 20 do 30 %, wtedy 1 % na suwaku to już tyle mocy), a dla gondoli `yawPwm`. Gdy rotor ma silnik na wyższe napięcie niż 3 V, możesz też podnieść `rotorDuty`.
 
 **Napięcie baterii za niskie albo skacze.** Skalibruj `batCal` multimetrem (SETTINGS, BATTERY) i sprawdź, czy przy GPIO 34 jest kondensator 100 nF do masy. Dzielnik ma dużą rezystancję i bez kondensatora ADC łapie zakłócenia od silników.
 

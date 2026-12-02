@@ -15,9 +15,15 @@ struct Settings {
   uint8_t rotorDuty;     // hardware PWM ceiling, 0..255 scale (50..255)
   bool rotorRev;         // spin the other way (applied only while stopped)
   uint16_t rotorMaxRun;  // s, 0 = unlimited (0..3600)
+  uint8_t rotorKick;     // start kick, % of full power; 0 = off (0..100)
+  uint16_t rotorKickMs;  // start kick length, ms; 0 = off (0..500)
+  bool motorDecay;       // true = slow decay PWM, more torque at low duty (only while stopped)
   // Yaw
   uint8_t yawSpeed;      // default yaw speed % (20..100)
-  uint8_t yawDuty;       // hardware PWM ceiling (50..255)
+  uint32_t yawPwm;       // power at 100 % yaw speed, milli-percent of full PWM (500..100000)
+  uint32_t yawMinPwm;    // power at the slowest yaw speed (20 %), milli-percent (100..100000), <= yawPwm
+  uint8_t yawKick;       // start kick, % of full power; 0 = off (0..100)
+  uint16_t yawKickMs;    // start kick length, ms; 0 = off (0..500)
   bool yawInvert;        // swap left/right (only while stopped; zeroes the balance)
   uint32_t yawMaxBal;    // twist limit, speed-weighted ms; 0 = off (0..600000)
   uint32_t yawMs360;     // speed-weighted ms for one full turn; 0 = unknown (0..600000)
@@ -72,7 +78,7 @@ void settingsDefaults(Settings& s);
 void applyBatteryPreset(Settings& s, uint8_t preset);
 
 // Range check of every field plus cross-field rules (batCrit < batLow,
-// batEmpty < batFull). Returns -1 if valid, else the index of the first
+// batEmpty < batFull, yawMinPwm <= yawPwm). Returns -1 if valid, else the index of the first
 // offending field.
 int settingsValidate(const Settings& s);
 

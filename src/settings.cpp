@@ -172,6 +172,12 @@ void begin() {
           break;
       }
     }
+    // Keys of fields that no longer exist. yawDuty (0..255 ceiling) became
+    // yawPwm (milli-percent, new default 5 %): the old full-power value must
+    // not linger, and the new key starts from its default.
+    for (const char* old : {"yawDuty"}) {
+      if (g_prefs.isKey(old)) g_prefs.remove(old);
+    }
     if (invalid) {
       EventLog::add('w', "cfg_invalid", "%u fields reset to default, first %s", invalid, firstInvalid);
     }
@@ -180,6 +186,19 @@ void begin() {
   }
   // NVS holds exactly what was loaded (defaults stand in for missing keys).
   g_saved = g_cur;
+
+  // yawMinPwm above yawPwm (only possible from an older NVS image or a
+  // crash between two commits): keep the ceiling, put the minimum back in
+  // proportion. Persisted by the next deferred save.
+  if (g_cur.yawMinPwm > g_cur.yawPwm) {
+    uint32_t m = g_cur.yawPwm / 5u;
+    if (m < 100u) m = 100u;
+    if (m > g_cur.yawPwm) m = g_cur.yawPwm;
+    g_cur.yawMinPwm = m;
+    EventLog::add('w', "cfg_invalid", "yawMinPwm above yawPwm, set to %lu", (unsigned long)m);
+    g_dirty = true;
+    g_firstDirtyMs = g_lastCommitMs = millis();
+  }
 
   // Cross-field rules (batCrit < batLow, batEmpty < batFull): fix the
   // battery thresholds, persisted by the next deferred save.

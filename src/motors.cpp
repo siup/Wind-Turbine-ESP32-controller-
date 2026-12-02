@@ -17,6 +17,7 @@
 #include "config.h"
 #include "event_log.h"
 #include "log.h"
+#include "settings_model.h"
 
 MotorDriver rotorMotor;
 MotorDriver yawMotor;
@@ -24,8 +25,9 @@ MotorDriver yawMotor;
 namespace {
 
 // ledcWrite() turns the all-ones value into a true 100 % (it writes
-// max + 1 internally, see esp32-hal-ledc.c), so 255 at 8 bits = always HIGH.
+// max + 1 internally, see esp32-hal-ledc.c), so all ones = always HIGH.
 constexpr uint16_t kFullDuty = (1u << MOTOR_PWM_BITS) - 1;
+static_assert(MOTOR_PWM_BITS >= 8 && MOTOR_PWM_BITS <= 11, "20 kHz LEDC allows 8..11 bits");
 
 // Longest dt fed to the ramp in one step. A loop stall (flash write, WiFi
 // burst) must not turn a soft start into a jump.
@@ -110,6 +112,36 @@ bool awake() { return g_awake; }
 // MotorDriver
 // ---------------------------------------------------------------------------
 
+uint16_t MotorDriver::pwmFull() { return kFullDuty; }
+
+MotorDriver::Config MotorDriver::rotorConfig(const Settings& s) {
+  Config c;
+  c.maxDuty = motor::dutyFrom255(s.rotorDuty, kFullDuty);
+  c.min100 = motor::min100FromPct(c.maxDuty, s.rotorMin);
+  c.inMin = 0;
+  c.rampMs = s.rotorRamp;
+  c.invert = s.rotorRev;
+  c.slowDecay = s.motorDecay;
+  c.kickDuty = motor::dutyFromPct(s.rotorKick, kFullDuty);
+  c.kickMs = s.rotorKickMs;
+  return c;
+}
+
+MotorDriver::Config MotorDriver::yawConfig(const Settings& s) {
+  Config c;
+  c.maxDuty = motor::dutyFromMilliPct(s.yawPwm, kFullDuty);
+  // yawMinPwm at the slowest yaw speed; never above the ceiling.
+  c.min100 = motor::min100FromMilliPct(s.yawMinPwm, kFullDuty);
+  if (c.min100 > (uint32_t)c.maxDuty * 100u) c.min100 = (uint32_t)c.maxDuty * 100u;
+  c.inMin = (uint32_t)YAW_SPEED_MIN_PCT * 1000u;
+  c.rampMs = YAW_RAMP_MS;
+  c.invert = s.yawInvert;
+  c.slowDecay = s.motorDecay;
+  c.kickDuty = motor::dutyFromPct(s.yawKick, kFullDuty);
+  c.kickMs = s.yawKickMs;
+  return c;
+}
+
 void MotorDriver::begin(uint8_t pinIn1, uint8_t pinIn2, const char* tag) {
   if (begun_) return;  // idempotent: a second begin() must not re-attach LEDC
   begun_ = true;
@@ -125,7 +157,6 @@ void MotorDriver::begin(uint8_t pinIn1, uint8_t pinIn2, const char* tag) {
       EventLog::add('e', "pwm_fail", "%s pin %u", tag_, (unsigned)pin);
     }
   }
-  cfg_.slowDecay = cfg_.slowDecay || (MOTOR_SLOW_DECAY != 0);
   ramp_.setFullScaleMs(cfg_.rampMs);
   ramp_.jumpTo(0);
   braking_ = false;
@@ -139,8 +170,7 @@ void MotorDriver::configure(const Config& c) {
   const bool invert = cfg_.invert;
   cfg_ = c;
   cfg_.invert = invert;  // handled below
-  // MOTOR_SLOW_DECAY is a global compile-time switch.
-  cfg_.slowDecay = c.slowDecay || (MOTOR_SLOW_DECAY != 0);
+  kick_.configure(cfg_.kickDuty, cfg_.kickMs);
   if (c.invert == cfg_.invert) {
     hasPendingInvert_ = false;
   } else if (idle()) {
@@ -195,6 +225,7 @@ void MotorDriver::stop() {
   ramp_.setFullScaleMs(cfg_.rampMs);
   ramp_.jumpTo(0);
   applyPendingInvert();
+  kick_.reset();
   writePins(0, 0);
   lastWritten_ = 0;
 }
@@ -204,6 +235,7 @@ void MotorDriver::brake() {
   ramp_.setFullScaleMs(cfg_.rampMs);
   ramp_.jumpTo(0);
   applyPendingInvert();
+  kick_.reset();
   lastWritten_ = 0;
   if (braking_) return;  // already braking, bridge awake: nothing to do
   braking_ = true;
@@ -241,7 +273,10 @@ void MotorDriver::tick(uint32_t nowMs) {
     ramp_.setFullScaleMs(cfg_.rampMs);
   }
   if (hasPendingInvert_ && idle()) applyPendingInvert();
-  writeOutput(ramp_.valueMilli());
+  // While a start kick runs the duty changes with time, not with the ramp:
+  // write every tick so the kick also ends on time.
+  if (kick_.active()) lastWritten_ = kForceWrite;
+  writeOutput(ramp_.valueMilli(), nowMs);
 }
 
 int8_t MotorDriver::target() const { return (int8_t)ramp_.target(); }
@@ -250,6 +285,11 @@ int32_t MotorDriver::actualMilli() const { return ramp_.valueMilli(); }
 bool MotorDriver::idle() const { return ramp_.targetMilli() == 0 && ramp_.valueMilli() == 0; }
 bool MotorDriver::braking() const { return braking_; }
 
+uint8_t MotorDriver::actualPowerPct() const {
+  const int32_t v = ramp_.valueMilli();
+  return motor::relativePowerPct((uint32_t)(v < 0 ? -v : v), cfg_.maxDuty, cfg_.min100, cfg_.inMin);
+}
+
 void MotorDriver::applyPendingInvert() {
   if (!hasPendingInvert_) return;
   cfg_.invert = pendingInvert_;
@@ -257,27 +297,17 @@ void MotorDriver::applyPendingInvert() {
   lastWritten_ = kForceWrite;
 }
 
-void MotorDriver::writeOutput(int32_t milli) {
+void MotorDriver::writeOutput(int32_t milli, uint32_t nowMs) {
   if (braking_ || milli == lastWritten_) return;
   lastWritten_ = milli;
 
   const int32_t m = cfg_.invert ? -milli : milli;
   const uint32_t mag = (uint32_t)(m < 0 ? -m : m);
-  if (mag == 0) {
-    writePins(0, 0);  // coast
-    return;
-  }
-
-  // duty = minDuty + (maxDuty - minDuty) * |p| / 100, minDuty = maxDuty * minPct / 100.
-  // Computed in 1/100 duty steps from the milli-percent value.
-  const uint32_t max100 = (uint32_t)cfg_.maxDuty * 100u;
-  uint32_t min100 = (uint32_t)cfg_.maxDuty * (cfg_.minPct > 100 ? 100u : cfg_.minPct);
-  if (min100 > max100) min100 = max100;
-  const uint32_t d100 = min100 + (uint32_t)(((uint64_t)(max100 - min100) * mag) / (uint32_t)Ramp::kFull);
-  uint32_t duty = (d100 + 50u) / 100u;
-  if (duty > kFullDuty) duty = kFullDuty;
+  uint32_t duty = motor::speedToDuty(mag, cfg_.maxDuty, cfg_.min100, cfg_.inMin, kFullDuty);
+  // The kick follows the output direction; a zero output resets it.
+  duty = kick_.apply(duty == 0 ? 0 : (m > 0 ? 1 : -1), (uint16_t)duty, nowMs);
   if (duty == 0) {
-    writePins(0, 0);  // below one PWM step: coast, never brake
+    writePins(0, 0);  // zero or below one PWM step: coast, never brake
     return;
   }
 

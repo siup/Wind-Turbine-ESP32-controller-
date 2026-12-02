@@ -18,9 +18,15 @@ const FieldDesc kSettingsFields[] = {
     FIELD(rotorDuty, U8, 50, 255, 0),
     FIELD(rotorRev, Bool, 0, 1, kFieldIdleOnly),
     FIELD(rotorMaxRun, U16, 0, 3600, 0),
+    FIELD(rotorKick, U8, 0, 100, 0),
+    FIELD(rotorKickMs, U16, 0, 500, 0),
+    FIELD(motorDecay, Bool, 0, 1, kFieldIdleOnly),
     // Yaw
     FIELD(yawSpeed, U8, 20, 100, 0),
-    FIELD(yawDuty, U8, 50, 255, 0),
+    FIELD(yawPwm, U32, 500, 100000, 0),
+    FIELD(yawMinPwm, U32, 100, 100000, 0),
+    FIELD(yawKick, U8, 0, 100, 0),
+    FIELD(yawKickMs, U16, 0, 500, 0),
     FIELD(yawInvert, Bool, 0, 1, kFieldIdleOnly),
     FIELD(yawMaxBal, U32, 0, 600000, 0),
     FIELD(yawMs360, U32, 0, 600000, 0),
@@ -112,8 +118,14 @@ void settingsDefaults(Settings& s) {
   s.rotorDuty = ROTOR_MAX_DUTY;
   s.rotorRev = false;
   s.rotorMaxRun = ROTOR_MAX_RUN_S;
+  s.rotorKick = ROTOR_KICK_PCT;
+  s.rotorKickMs = ROTOR_KICK_MS;
+  s.motorDecay = MOTOR_SLOW_DECAY != 0;
   s.yawSpeed = YAW_SPEED_PCT;
-  s.yawDuty = YAW_MAX_DUTY;
+  s.yawPwm = YAW_MAX_PWM_MPCT;
+  s.yawMinPwm = YAW_MIN_PWM_MPCT;
+  s.yawKick = YAW_KICK_PCT;
+  s.yawKickMs = YAW_KICK_MS;
   s.yawInvert = false;
   s.yawMaxBal = YAW_MAX_BALANCE_MS;
   s.yawMs360 = 0;
@@ -157,6 +169,10 @@ int settingsValidate(const Settings& s) {
   }
   if (s.batEmpty >= s.batFull) {
     settingsFindField("batFull", &idx);
+    return (int)idx;
+  }
+  if (s.yawMinPwm > s.yawPwm) {
+    settingsFindField("yawMinPwm", &idx);
     return (int)idx;
   }
   return -1;
