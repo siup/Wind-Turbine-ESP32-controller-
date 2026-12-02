@@ -26,7 +26,8 @@ class MotorDriver {
  public:
   struct Config {
     uint16_t maxDuty = 0;    // PWM ceiling at 100 %, on the 0..pwmFull() scale
-    uint8_t minPct = 0;      // dead-band: 1 % maps to minPct % of maxDuty
+    uint32_t min100 = 0;     // duty at the slowest command (inMin), in 1/100 duty steps
+    uint32_t inMin = 0;      // slowest real command, milli-percent (yaw 20000, rotor 0)
     uint32_t rampMs = 500;   // full-scale ramp time
     bool invert = false;     // swap direction (applied when idle, deferred otherwise)
     bool slowDecay = false;  // slow decay PWM (motorDecay)
@@ -44,10 +45,9 @@ class MotorDriver {
   void configure(const Config& c);
 
   // Ramped speed, -100..100 (sign = direction). Duty mapping for |p| > 0:
-  // minDuty + (maxDuty - minDuty) * |p| / 100 with minDuty = maxDuty * minPct / 100,
-  // computed from the milli-percent ramp value for smooth steps
-  // (motor::speedToDuty). A new move (from standstill or a direction change)
-  // gets the start kick first, if configured.
+  // min..max duty over inMin..100 % (motor::speedToDuty), computed from the
+  // milli-percent ramp value for smooth steps. A new move (from standstill
+  // or a direction change) gets the start kick first, if configured.
   void setSpeed(int8_t pct);
   // Same, but this ramp only uses rampMs (used for the failsafe ramp-down).
   void setSpeedWithRamp(int8_t pct, uint32_t rampMs);
@@ -64,6 +64,8 @@ class MotorDriver {
   int8_t actual() const;        // percent, ramp output
   int32_t actualMilli() const;  // milli-percent, ramp output
   bool idle() const;            // target 0 and actual 0
+  // Ramp output as power relative to the ceiling, 0..100 % (no kick).
+  uint8_t actualPowerPct() const;
   bool braking() const;
 
  private:

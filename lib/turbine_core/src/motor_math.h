@@ -30,19 +30,46 @@ inline uint16_t dutyFromPct(uint8_t pct, uint16_t full) {
   return (uint16_t)(((uint32_t)pct * full + 50u) / 100u);
 }
 
-// Speed magnitude (milli-percent of the command range, 0..100000) to duty:
-// minDuty + (maxDuty - minDuty) * mag / 100 %, minDuty = maxDuty * minPct / 100.
-// 0 stays 0 (coast). Computed in 1/100 duty steps, rounded, capped at full.
-inline uint16_t speedToDuty(uint32_t mag, uint16_t maxDuty, uint8_t minPct, uint16_t full) {
+// Minimum duty in 1/100 steps (min100) for a dead-band given as a percent of
+// maxDuty (rotorMin), and for a power given in milli-percent of full (yawMinPwm).
+inline uint32_t min100FromPct(uint16_t maxDuty, uint8_t pct) {
+  return (uint32_t)maxDuty * (pct > 100 ? 100u : pct);
+}
+inline uint32_t min100FromMilliPct(uint32_t mpct, uint16_t full) {
+  if (mpct > (uint32_t)kFullMilli) mpct = kFullMilli;
+  return (uint32_t)(((uint64_t)mpct * full + 500u) / 1000u);
+}
+
+// Speed magnitude (milli-percent of the command range, 0..100000) to duty, in
+// 1/100 duty steps. inMin is the slowest real command (yaw speed 20 % =
+// 20000, rotor 0): from inMin to 100 % the duty goes linearly from min100 to
+// max100; below inMin (a soft-start ramp passing through) it goes from 0 to
+// min100. With inMin 0 this is min + (max - min) * mag / 100 %.
+inline uint32_t speedToDuty100(uint32_t mag, uint16_t maxDuty, uint32_t min100, uint32_t inMin) {
   if (mag == 0) return 0;
   if (mag > (uint32_t)kFullMilli) mag = kFullMilli;
+  if (inMin >= (uint32_t)kFullMilli) inMin = 0;
   const uint32_t max100 = (uint32_t)maxDuty * 100u;
-  uint32_t min100 = (uint32_t)maxDuty * (minPct > 100 ? 100u : minPct);
   if (min100 > max100) min100 = max100;
-  const uint32_t d100 = min100 + (uint32_t)(((uint64_t)(max100 - min100) * mag) / (uint32_t)kFullMilli);
-  uint32_t duty = (d100 + 50u) / 100u;
+  if (mag < inMin) return (uint32_t)(((uint64_t)min100 * mag) / inMin);
+  return min100 + (uint32_t)(((uint64_t)(max100 - min100) * (mag - inMin)) / ((uint32_t)kFullMilli - inMin));
+}
+
+// The same, rounded to a PWM duty and capped at full. 0 stays 0 (coast).
+inline uint16_t speedToDuty(uint32_t mag, uint16_t maxDuty, uint32_t min100, uint32_t inMin, uint16_t full) {
+  uint32_t duty = (speedToDuty100(mag, maxDuty, min100, inMin) + 50u) / 100u;
   if (duty > full) duty = full;
   return (uint16_t)duty;
+}
+
+// Output power relative to the ceiling, in whole percent (0..100): what the
+// yaw balance weighs travel time with ("ms at 100 %"). With a proportional
+// mapping (min = inMin share of max) this equals the speed percent.
+inline uint8_t relativePowerPct(uint32_t mag, uint16_t maxDuty, uint32_t min100, uint32_t inMin) {
+  if (maxDuty == 0) return 0;
+  const uint32_t r = (uint32_t)(((uint64_t)speedToDuty100(mag, maxDuty, min100, inMin) * 100u +
+                                 (uint32_t)maxDuty * 50u) / ((uint32_t)maxDuty * 100u));
+  return (uint8_t)(r > 100 ? 100 : r);
 }
 
 // Start kick. Fed the signed output (direction) every PWM write, it reports

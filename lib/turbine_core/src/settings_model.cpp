@@ -24,6 +24,7 @@ const FieldDesc kSettingsFields[] = {
     // Yaw
     FIELD(yawSpeed, U8, 20, 100, 0),
     FIELD(yawPwm, U32, 500, 100000, 0),
+    FIELD(yawMinPwm, U32, 100, 100000, 0),
     FIELD(yawKick, U8, 0, 100, 0),
     FIELD(yawKickMs, U16, 0, 500, 0),
     FIELD(yawInvert, Bool, 0, 1, kFieldIdleOnly),
@@ -122,6 +123,7 @@ void settingsDefaults(Settings& s) {
   s.motorDecay = MOTOR_SLOW_DECAY != 0;
   s.yawSpeed = YAW_SPEED_PCT;
   s.yawPwm = YAW_MAX_PWM_MPCT;
+  s.yawMinPwm = YAW_MIN_PWM_MPCT;
   s.yawKick = YAW_KICK_PCT;
   s.yawKickMs = YAW_KICK_MS;
   s.yawInvert = false;
@@ -167,6 +169,10 @@ int settingsValidate(const Settings& s) {
   }
   if (s.batEmpty >= s.batFull) {
     settingsFindField("batFull", &idx);
+    return (int)idx;
+  }
+  if (s.yawMinPwm > s.yawPwm) {
+    settingsFindField("yawMinPwm", &idx);
     return (int)idx;
   }
   return -1;

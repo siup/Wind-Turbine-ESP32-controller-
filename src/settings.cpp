@@ -187,6 +187,19 @@ void begin() {
   // NVS holds exactly what was loaded (defaults stand in for missing keys).
   g_saved = g_cur;
 
+  // yawMinPwm above yawPwm (only possible from an older NVS image or a
+  // crash between two commits): keep the ceiling, put the minimum back in
+  // proportion. Persisted by the next deferred save.
+  if (g_cur.yawMinPwm > g_cur.yawPwm) {
+    uint32_t m = g_cur.yawPwm / 5u;
+    if (m < 100u) m = 100u;
+    if (m > g_cur.yawPwm) m = g_cur.yawPwm;
+    g_cur.yawMinPwm = m;
+    EventLog::add('w', "cfg_invalid", "yawMinPwm above yawPwm, set to %lu", (unsigned long)m);
+    g_dirty = true;
+    g_firstDirtyMs = g_lastCommitMs = millis();
+  }
+
   // Cross-field rules (batCrit < batLow, batEmpty < batFull): fix the
   // battery thresholds, persisted by the next deferred save.
   int bad = settingsValidate(g_cur);

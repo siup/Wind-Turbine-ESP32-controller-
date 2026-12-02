@@ -23,11 +23,11 @@ static Settings defaults() {
 }
 
 static void test_table_matches_struct() {
-  TEST_ASSERT_EQUAL_UINT32(32, kSettingsFieldCount);
+  TEST_ASSERT_EQUAL_UINT32(33, kSettingsFieldCount);
   TEST_ASSERT_TRUE(kSettingsFieldCount <= 64);
   static const char* const kOrder[] = {
       "rotorMax",  "rotorMin",  "rotorRamp", "rotorDuty", "rotorRev",  "rotorMaxRun", "rotorKick",
-      "rotorKickMs", "motorDecay", "yawSpeed", "yawPwm", "yawKick", "yawKickMs", "yawInvert",
+      "rotorKickMs", "motorDecay", "yawSpeed", "yawPwm", "yawMinPwm", "yawKick", "yawKickMs", "yawInvert",
       "yawMaxBal", "yawMs360",  "yawMaxDeg", "yawSensRev", "batType", "batCal",     "batLow",
       "batCrit",   "batEmpty",  "batFull",   "fsTimeout", "name",      "apPass",      "apChan",
       "txPower",   "bleMode",   "captive",   "led"};
@@ -85,7 +85,8 @@ static void test_ranges_and_types() {
       {"rotorRev", FieldType::Bool, 0, 1},        {"rotorMaxRun", FieldType::U16, 0, 3600},
       {"rotorKick", FieldType::U8, 0, 100},       {"rotorKickMs", FieldType::U16, 0, 500},
       {"motorDecay", FieldType::Bool, 0, 1},      {"yawSpeed", FieldType::U8, 20, 100},
-      {"yawPwm", FieldType::U32, 500, 100000},    {"yawKick", FieldType::U8, 0, 100},
+      {"yawPwm", FieldType::U32, 500, 100000},    {"yawMinPwm", FieldType::U32, 100, 100000},
+      {"yawKick", FieldType::U8, 0, 100},
       {"yawKickMs", FieldType::U16, 0, 500},
       {"yawInvert", FieldType::Bool, 0, 1},       {"yawMaxBal", FieldType::U32, 0, 600000},
       {"yawMs360", FieldType::U32, 0, 600000},    {"yawMaxDeg", FieldType::U16, 0, 3600},
@@ -118,7 +119,8 @@ static void test_defaults() {
   TEST_ASSERT_EQUAL_UINT16(ROTOR_KICK_MS, s.rotorKickMs);
   TEST_ASSERT_TRUE(s.motorDecay);
   TEST_ASSERT_EQUAL_UINT8(YAW_SPEED_PCT, s.yawSpeed);
-  TEST_ASSERT_EQUAL_UINT32(5000, s.yawPwm);  // 5 % of full power at 100 % yaw speed
+  TEST_ASSERT_EQUAL_UINT32(5000, s.yawPwm);     // 5 % of full power at 100 % yaw speed
+  TEST_ASSERT_EQUAL_UINT32(1000, s.yawMinPwm);  // 1 % at 20 %: proportional
   TEST_ASSERT_EQUAL_UINT8(YAW_KICK_PCT, s.yawKick);
   TEST_ASSERT_EQUAL_UINT16(YAW_KICK_MS, s.yawKickMs);
   TEST_ASSERT_FALSE(s.yawInvert);
@@ -298,6 +300,12 @@ static void test_validate() {
   TEST_ASSERT_EQUAL_INT((int)idx, settingsValidate(s));
   s = defaults();
   s.batLow = 6201;  // crit 6200 < low 6201: fine
+  TEST_ASSERT_EQUAL_INT(-1, settingsValidate(s));
+  s = defaults();
+  s.yawMinPwm = s.yawPwm + 1;  // minimum above the ceiling
+  settingsFindField("yawMinPwm", &idx);
+  TEST_ASSERT_EQUAL_INT((int)idx, settingsValidate(s));
+  s.yawMinPwm = s.yawPwm;  // equal: one fixed power, allowed
   TEST_ASSERT_EQUAL_INT(-1, settingsValidate(s));
 }
 

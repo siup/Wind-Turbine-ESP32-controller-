@@ -687,8 +687,16 @@ static void test_cfg_motor_ranges() {
   // The old yawDuty key (an old panel) is unknown now: ignored, no change.
   ASSERT_OK(parse("{\"t\":\"cfg\",\"yawDuty\":200}", c, &base, &out));
   TEST_ASSERT_TRUE(c.cfgGet);
-  ASSERT_OK(parse("{\"t\":\"cfg\",\"yawPwm\":500}", c, &base, &out));
+  // yawPwm 500 is in range, but below the default minimum (1000): rejected
+  // on the minimum, which would now exceed the ceiling.
+  ASSERT_ERR(parse("{\"t\":\"cfg\",\"yawPwm\":500}", c, &base, &out), Err::OutOfRange, "yawMinPwm");
+  ASSERT_OK(parse("{\"t\":\"cfg\",\"yawPwm\":500,\"yawMinPwm\":100}", c, &base, &out));
   TEST_ASSERT_EQUAL_UINT32(500, out.yawPwm);
+  TEST_ASSERT_EQUAL_UINT32(100, out.yawMinPwm);
+  ASSERT_ERR(parse("{\"t\":\"cfg\",\"yawMinPwm\":6000}", c, &base, &out), Err::OutOfRange, "yawMinPwm");
+  ASSERT_ERR(parse("{\"t\":\"cfg\",\"yawMinPwm\":99}", c, &base, &out), Err::OutOfRange, "yawMinPwm");
+  ASSERT_OK(parse("{\"t\":\"cfg\",\"yawMinPwm\":2500}", c, &base, &out));
+  TEST_ASSERT_EQUAL_UINT32(2500, out.yawMinPwm);
 }
 
 static void test_many_members_still_parse() {

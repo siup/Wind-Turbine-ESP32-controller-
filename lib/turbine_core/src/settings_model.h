@@ -21,6 +21,7 @@ struct Settings {
   // Yaw
   uint8_t yawSpeed;      // default yaw speed % (20..100)
   uint32_t yawPwm;       // power at 100 % yaw speed, milli-percent of full PWM (500..100000)
+  uint32_t yawMinPwm;    // power at the slowest yaw speed (20 %), milli-percent (100..100000), <= yawPwm
   uint8_t yawKick;       // start kick, % of full power; 0 = off (0..100)
   uint16_t yawKickMs;    // start kick length, ms; 0 = off (0..500)
   bool yawInvert;        // swap left/right (only while stopped; zeroes the balance)
@@ -77,7 +78,7 @@ void settingsDefaults(Settings& s);
 void applyBatteryPreset(Settings& s, uint8_t preset);
 
 // Range check of every field plus cross-field rules (batCrit < batLow,
-// batEmpty < batFull). Returns -1 if valid, else the index of the first
+// batEmpty < batFull, yawMinPwm <= yawPwm). Returns -1 if valid, else the index of the first
 // offending field.
 int settingsValidate(const Settings& s);
 

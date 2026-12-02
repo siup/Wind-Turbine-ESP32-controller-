@@ -86,7 +86,8 @@ Odpowiedź `{"t":"pong","id":17,"up":12345}`. Klient wysyła `ping` co 300 ms, g
 | `rotorKickMs` | int ms | 0..500 | 150 | długość impulsu startowego, 0 = wyłączony |
 | `motorDecay` | bool | | true | postój. `true` = PWM slow decay (prąd silnika płynie między impulsami, więcej siły przy małej mocy), `false` = fast decay. Dotyczy obu silników |
 | `yawSpeed` | int % | 20..100 | 60 | |
-| `yawPwm` | int m% | 500..100000 | 5000 | moc silnika gondoli przy `yawSpeed` 100%, w tysięcznych procenta pełnego PWM (5000 = 5%). Po zmianie trzeba od nowa zmierzyć `yawMs360` i wyzerować pozycję, bo saldo czasu liczy się w „sekundach przy 100%” |
+| `yawPwm` | int m% | 500..100000 | 5000 | moc silnika gondoli przy `yawSpeed` 100% (górna granica zakresu), w tysięcznych procenta pełnego PWM (5000 = 5%). Po zmianie trzeba od nowa zmierzyć `yawMs360` i wyzerować pozycję, bo saldo czasu liczy się w „sekundach przy 100%” |
+| `yawMinPwm` | int m% | 100..100000 | 1000 | moc gondoli przy najmniejszej prędkości (`yawSpeed` 20%), musi być ≤ `yawPwm`. Suwak 20..100% rozkłada się liniowo od `yawMinPwm` do `yawPwm`. Saldo czasu liczy się według faktycznej mocy względem `yawPwm`, więc jednostka „ms przy 100%” zostaje |
 | `yawKick` | int % | 0..100 | 25 | impuls startowy gondoli, jak `rotorKick` |
 | `yawKickMs` | int ms | 0..500 | 60 | długość impulsu startowego gondoli |
 | `yawInvert` | bool | | false | postój, zeruje pozycję. Z krańcówkami nie zamienia krańcówek: L zawsze chroni ruch w lewo, R w prawo |

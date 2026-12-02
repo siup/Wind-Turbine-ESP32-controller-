@@ -251,6 +251,7 @@ const FIELDS = [
   ['motorDecay', 'bool', 0, 1, F_IDLE],
   ['yawSpeed', 'u8', 20, 100, 0],
   ['yawPwm', 'u32', 500, 100000, 0],
+  ['yawMinPwm', 'u32', 100, 100000, 0],
   ['yawKick', 'u8', 0, 100, 0],
   ['yawKickMs', 'u16', 0, 500, 0],
   ['yawInvert', 'bool', 0, 1, F_IDLE],
@@ -280,7 +281,7 @@ const fieldIndex = (key) => FIELDS.findIndex((f) => f.key === key);
 function settingsDefaults() {
   return {
     rotorMax: 100, rotorMin: 0, rotorRamp: 500, rotorDuty: 153, rotorRev: false, rotorMaxRun: 0, rotorKick: 30, rotorKickMs: 150, motorDecay: true,
-    yawSpeed: 60, yawPwm: 5000, yawKick: 25, yawKickMs: 60, yawInvert: false, yawMaxBal: 0, yawMs360: 0, yawMaxDeg: 0, yawSensRev: false,
+    yawSpeed: 60, yawPwm: 5000, yawMinPwm: 1000, yawKick: 25, yawKickMs: 60, yawInvert: false, yawMaxBal: 0, yawMs360: 0, yawMaxDeg: 0, yawSensRev: false,
     batType: 0, batCal: 1.0, ...BAT_PRESETS[0],
     fsTimeout: 500,
     name: '', apPass: AP_PASSWORD, apChan: 1, txPower: 34, bleMode: 1, captive: false,
@@ -328,6 +329,7 @@ function settingsValidate(s) {
   }
   if (s.batCrit >= s.batLow) return fieldIndex('batCrit');
   if (s.batEmpty >= s.batFull) return fieldIndex('batFull');
+  if (s.yawMinPwm > s.yawPwm) return fieldIndex('yawMinPwm');
   return -1;
 }
 

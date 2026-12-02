@@ -221,9 +221,9 @@ void integrate(uint32_t nowMs) {
   s.lastIntegrateMs = nowMs;
   const int32_t m = yawMotor.actualMilli();
   if (m == 0) return;
-  uint32_t pct = ((uint32_t)(m < 0 ? -m : m) + 500u) / 1000u;
-  if (pct > 100) pct = 100;
-  s.bal.integrate(signOf(m), (uint8_t)pct, dt);
+  // Weighted by the real output power relative to 100 % yaw speed, so the
+  // balance stays "ms at 100 %" whatever yawMinPwm / yawPwm map the speed to.
+  s.bal.integrate(signOf(m), yawMotor.actualPowerPct(), dt);
 }
 
 // Motor stop and motion state reset, no persistence.
@@ -482,10 +482,11 @@ void YawController::configure(const Settings& prev, const Settings& next) {
   s.holdTimeoutMs = next.fsTimeout > YAW_HOLD_TIMEOUT_MS ? next.fsTimeout : YAW_HOLD_TIMEOUT_MS;
 
   yawMotor.configure(MotorDriver::yawConfig(next));
-  // A different yawPwm changes how fast "100 %" really is, so the turn time
+  // A different yawPwm / yawMinPwm changes how fast the nacelle really turns
+  // at a given speed (and "100 %" itself), so the turn time
   // and the speed-weighted balance no longer match the nacelle. Only a
   // warning: the user decides when to recalibrate (prev == next at boot).
-  if (prev.yawPwm != next.yawPwm) {
+  if (prev.yawPwm != next.yawPwm || prev.yawMinPwm != next.yawMinPwm) {
     EventLog::add('w', "yaw_pwm", "yaw power changed: recalibrate turn time, zero position");
   }
 

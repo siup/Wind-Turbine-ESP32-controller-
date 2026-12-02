@@ -117,7 +117,8 @@ uint16_t MotorDriver::pwmFull() { return kFullDuty; }
 MotorDriver::Config MotorDriver::rotorConfig(const Settings& s) {
   Config c;
   c.maxDuty = motor::dutyFrom255(s.rotorDuty, kFullDuty);
-  c.minPct = s.rotorMin;
+  c.min100 = motor::min100FromPct(c.maxDuty, s.rotorMin);
+  c.inMin = 0;
   c.rampMs = s.rotorRamp;
   c.invert = s.rotorRev;
   c.slowDecay = s.motorDecay;
@@ -129,7 +130,10 @@ MotorDriver::Config MotorDriver::rotorConfig(const Settings& s) {
 MotorDriver::Config MotorDriver::yawConfig(const Settings& s) {
   Config c;
   c.maxDuty = motor::dutyFromMilliPct(s.yawPwm, kFullDuty);
-  c.minPct = 0;
+  // yawMinPwm at the slowest yaw speed; never above the ceiling.
+  c.min100 = motor::min100FromMilliPct(s.yawMinPwm, kFullDuty);
+  if (c.min100 > (uint32_t)c.maxDuty * 100u) c.min100 = (uint32_t)c.maxDuty * 100u;
+  c.inMin = (uint32_t)YAW_SPEED_MIN_PCT * 1000u;
   c.rampMs = YAW_RAMP_MS;
   c.invert = s.yawInvert;
   c.slowDecay = s.motorDecay;
@@ -281,6 +285,11 @@ int32_t MotorDriver::actualMilli() const { return ramp_.valueMilli(); }
 bool MotorDriver::idle() const { return ramp_.targetMilli() == 0 && ramp_.valueMilli() == 0; }
 bool MotorDriver::braking() const { return braking_; }
 
+uint8_t MotorDriver::actualPowerPct() const {
+  const int32_t v = ramp_.valueMilli();
+  return motor::relativePowerPct((uint32_t)(v < 0 ? -v : v), cfg_.maxDuty, cfg_.min100, cfg_.inMin);
+}
+
 void MotorDriver::applyPendingInvert() {
   if (!hasPendingInvert_) return;
   cfg_.invert = pendingInvert_;
@@ -294,7 +303,7 @@ void MotorDriver::writeOutput(int32_t milli, uint32_t nowMs) {
 
   const int32_t m = cfg_.invert ? -milli : milli;
   const uint32_t mag = (uint32_t)(m < 0 ? -m : m);
-  uint32_t duty = motor::speedToDuty(mag, cfg_.maxDuty, cfg_.minPct, kFullDuty);
+  uint32_t duty = motor::speedToDuty(mag, cfg_.maxDuty, cfg_.min100, cfg_.inMin, kFullDuty);
   // The kick follows the output direction; a zero output resets it.
   duty = kick_.apply(duty == 0 ? 0 : (m > 0 ? 1 : -1), (uint16_t)duty, nowMs);
   if (duty == 0) {

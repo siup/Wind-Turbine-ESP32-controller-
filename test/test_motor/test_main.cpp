@@ -35,29 +35,66 @@ static void test_duty_from_pct() {
   TEST_ASSERT_EQUAL_UINT16(0, motor::dutyFromPct(0, kFull10));
 }
 
-static void test_speed_to_duty_yaw_at_5_percent() {
-  const uint16_t max = motor::dutyFromMilliPct(5000, kFull10);  // 51
-  TEST_ASSERT_EQUAL_UINT16(51, motor::speedToDuty(100000, max, 0, kFull10));  // slider 100 %
-  TEST_ASSERT_EQUAL_UINT16(10, motor::speedToDuty(20000, max, 0, kFull10));   // slider 20 % = 1 %
-  TEST_ASSERT_EQUAL_UINT16(31, motor::speedToDuty(60000, max, 0, kFull10));   // default 60 %
-  TEST_ASSERT_EQUAL_UINT16(0, motor::speedToDuty(0, max, 0, kFull10));
+// Yaw as configured by default: 1 % at 20 % speed, 5 % at 100 %.
+static uint16_t yawDuty(uint32_t mag, uint32_t minMpct = 1000, uint32_t maxMpct = 5000) {
+  const uint16_t max = motor::dutyFromMilliPct(maxMpct, kFull10);
+  return motor::speedToDuty(mag, max, motor::min100FromMilliPct(minMpct, kFull10), 20000, kFull10);
+}
+
+static void test_speed_to_duty_yaw_default_range() {
+  TEST_ASSERT_EQUAL_UINT16(51, yawDuty(100000));  // slider 100 % = 5 %
+  TEST_ASSERT_EQUAL_UINT16(10, yawDuty(20000));   // slider 20 % = 1 %
+  TEST_ASSERT_EQUAL_UINT16(31, yawDuty(60000));   // default 60 %
+  TEST_ASSERT_EQUAL_UINT16(0, yawDuty(0));
+  TEST_ASSERT_EQUAL_UINT16(5, yawDuty(10000));    // soft start below 20 %: 0..min
+}
+
+static void test_speed_to_duty_yaw_custom_range() {
+  // min 2 %, max 4 %: 20 % -> 2 %, 100 % -> 4 %, 60 % halfway -> 3 %.
+  TEST_ASSERT_EQUAL_UINT16(20, yawDuty(20000, 2000, 4000));
+  TEST_ASSERT_EQUAL_UINT16(41, yawDuty(100000, 2000, 4000));
+  TEST_ASSERT_EQUAL_UINT16(31, yawDuty(60000, 2000, 4000));
+  // min == max: every speed gives the same power.
+  TEST_ASSERT_EQUAL_UINT16(31, yawDuty(20000, 3000, 3000));
+  TEST_ASSERT_EQUAL_UINT16(31, yawDuty(100000, 3000, 3000));
+  // monotonic over the whole slider
+  uint16_t last = 0;
+  for (uint32_t p = 20; p <= 100; p++) {
+    const uint16_t d = yawDuty(p * 1000, 1500, 6000);
+    TEST_ASSERT_TRUE(d >= last);
+    last = d;
+  }
+}
+
+static void test_relative_power_weights_the_balance() {
+  const uint16_t max = motor::dutyFromMilliPct(5000, kFull10);
+  // Default (proportional) range: relative power == speed percent, so the
+  // balance unit "ms at 100 %" is the same as before the min/max settings.
+  for (uint32_t p = 20; p <= 100; p += 10)
+    TEST_ASSERT_UINT8_WITHIN(1, p, motor::relativePowerPct(p * 1000, max, motor::min100FromMilliPct(1000, kFull10), 20000));
+  // min 2.5 % of max 5 %: 20 % speed runs at half power.
+  TEST_ASSERT_UINT8_WITHIN(1, 50, motor::relativePowerPct(20000, max, motor::min100FromMilliPct(2500, kFull10), 20000));
+  TEST_ASSERT_EQUAL_UINT8(100, motor::relativePowerPct(100000, max, motor::min100FromMilliPct(2500, kFull10), 20000));
+  TEST_ASSERT_EQUAL_UINT8(0, motor::relativePowerPct(0, max, 0, 20000));
 }
 
 static void test_speed_to_duty_matches_the_old_8_bit_mapping() {
   // The rotor at 10 bits gives the same fraction of full power as before at 8.
   for (uint32_t pct = 1; pct <= 100; pct++) {
-    const float old8 = motor::speedToDuty(pct * 1000, 153, 20, kFull8) / 255.0f;
-    const float new10 = motor::speedToDuty(pct * 1000, motor::dutyFrom255(153, kFull10), 20, kFull10) / 1023.0f;
+    const float old8 = motor::speedToDuty(pct * 1000, 153, motor::min100FromPct(153, 20), 0, kFull8) / 255.0f;
+    const uint16_t max10 = motor::dutyFrom255(153, kFull10);
+    const float new10 = motor::speedToDuty(pct * 1000, max10, motor::min100FromPct(max10, 20), 0, kFull10) / 1023.0f;
     TEST_ASSERT_FLOAT_WITHIN(1.0f / 255.0f, old8, new10);
   }
 }
 
 static void test_speed_to_duty_dead_band_and_cap() {
-  // minPct 25: 1 % already gives 25 % of the ceiling.
-  TEST_ASSERT_EQUAL_UINT16(258, motor::speedToDuty(1000, 1000, 25, kFull10));
-  TEST_ASSERT_EQUAL_UINT16(1000, motor::speedToDuty(100000, 1000, 25, kFull10));
-  TEST_ASSERT_EQUAL_UINT16(1023, motor::speedToDuty(100000, 1023, 200, kFull10));  // minPct > 100
-  TEST_ASSERT_EQUAL_UINT16(1023, motor::speedToDuty(999999, 1023, 0, kFull10));    // mag clamped
+  // rotorMin 25: 1 % already gives 25 % of the ceiling.
+  TEST_ASSERT_EQUAL_UINT16(258, motor::speedToDuty(1000, 1000, motor::min100FromPct(1000, 25), 0, kFull10));
+  TEST_ASSERT_EQUAL_UINT16(1000, motor::speedToDuty(100000, 1000, motor::min100FromPct(1000, 25), 0, kFull10));
+  TEST_ASSERT_EQUAL_UINT16(1023, motor::speedToDuty(100000, 1023, motor::min100FromPct(1023, 200), 0, kFull10));
+  TEST_ASSERT_EQUAL_UINT16(1023, motor::speedToDuty(999999, 1023, 0, 0, kFull10));  // mag clamped
+  TEST_ASSERT_EQUAL_UINT16(1000, motor::speedToDuty(50000, 1000, 2000000, 0, kFull10));  // min > max: capped to max
 }
 
 static void test_kick_on_start_then_normal() {
@@ -124,7 +161,9 @@ int main(int argc, char** argv) {
   RUN_TEST(test_duty_from_255_keeps_the_rotor_ceiling);
   RUN_TEST(test_duty_from_milli_pct);
   RUN_TEST(test_duty_from_pct);
-  RUN_TEST(test_speed_to_duty_yaw_at_5_percent);
+  RUN_TEST(test_speed_to_duty_yaw_default_range);
+  RUN_TEST(test_speed_to_duty_yaw_custom_range);
+  RUN_TEST(test_relative_power_weights_the_balance);
   RUN_TEST(test_speed_to_duty_matches_the_old_8_bit_mapping);
   RUN_TEST(test_speed_to_duty_dead_band_and_cap);
   RUN_TEST(test_kick_on_start_then_normal);

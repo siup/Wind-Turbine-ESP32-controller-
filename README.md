@@ -108,7 +108,7 @@ Wszystkie ustawienia zmieniasz z panelu, zapisują się w pamięci NVS i przeży
 - `motorDecay`: tryb PWM obu silników. Domyślnie slow decay: prąd silnika płynie też między impulsami PWM, więc przy małej mocy silnik ma dużo więcej siły i kręci się równiej. Zmiana tylko na postoju,
 - `rotorKick`, `rotorKickMs`, `yawKick`, `yawKickMs`: impuls startowy. Przy ruszaniu i przy zmianie kierunku silnik przez chwilę dostaje więcej mocy (domyślnie rotor 30 % przez 150 ms, gondola 25 % przez 60 ms), żeby ruszył z miejsca także przy niskiej nastawie. 0 wyłącza impuls,
 - `yawSpeed`, `yawMaxBal`, `yawMs360`: prędkość gondoli, limit skrętu przewodów (w sekundach salda) i czas pełnego obrotu,
-- `yawPwm` (w panelu "Power at 100% speed"): ile mocy dostaje gondola przy 100 % na suwaku. Suwak 20 do 100 % daje wtedy 1 do 5 % mocy. Po zmianie tego pola gondola przy tych samych procentach kręci się z inną prędkością, więc saldo w sekundach i czas obrotu przestają pasować: zrób od nowa kalibrację obrotu (ROTATION CALIBRATION) i ZERO POSITION,
+- `yawMinPwm` i `yawPwm` (w panelu "Min power at 20%" i "Max power at 100%"): zakres mocy gondoli. Suwak YAW SPEED 20 do 100 % rozkłada się liniowo między tymi dwiema wartościami, domyślnie 1 do 5 % pełnej mocy. Minimum nie może być większe od maksimum. Po zmianie któregoś z tych pól gondola przy tych samych procentach kręci się z inną prędkością, więc saldo w sekundach i czas obrotu przestają pasować: zrób od nowa kalibrację obrotu (ROTATION CALIBRATION) i ZERO POSITION,
 - `yawMaxDeg`: limit skrętu w stopniach z czujnika AS5600,
 - `batType`: preset progów baterii (9 V albo 2S Li-ion) albo własne progi,
 - `fsTimeout`: po ilu ms ciszy od telefonu silniki stają (400 do 1000, domyślnie 500).

@@ -131,6 +131,9 @@
 // gear motor turns far too fast at full power: 5 % keeps 20..100 % of the
 // yaw speed slider in a usable range.
 #define YAW_MAX_PWM_MPCT 5000
+// Yaw power at the slowest yaw speed (20 %, yawMinPwm). 1 % keeps the
+// mapping proportional (20 % of 5 %): the balance unit stays "ms at 100 %".
+#define YAW_MIN_PWM_MPCT 1000
 // Start kick defaults: this % of full power for this long when a motor starts
 // or changes direction, so it gets past static friction at a low setting.
 #define ROTOR_KICK_PCT 30
